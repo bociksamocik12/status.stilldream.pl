@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Status systemów — StillDream</title>
+<meta name="description" content="Status na żywo usług StillDream: strona główna, panel gier, node'y i API. Historia uptime i incydenty."/>
+<link rel="icon" type="image/png" href="/favicon.png"/>
+<link rel="apple-touch-icon" href="/favicon.png"/>
+<link rel="preconnect" href="https://stilldream.pl"/>
+<style>
+  :root{
+    --black:#070710; --dark:#0d0d1a; --card:#111128; --border:#1e1e3f;
+    --border-glow:#3b3b7a; --purple:#7c3aed; --purple-light:#a78bfa;
+    --text:#e2e8f0; --muted:#94a3b8; --dim:#64748b;
+    --green:#10b981; --yellow:#f59e0b; --orange:#f97316; --red:#ef4444; --gray:#334155;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  body{
+    font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
+    background:var(--black); color:var(--text); min-height:100vh; line-height:1.5;
+    background-image:
+      radial-gradient(60rem 60rem at 80% -10%, rgba(124,58,237,.12), transparent 60%),
+      radial-gradient(50rem 50rem at -10% 10%, rgba(59,59,122,.10), transparent 55%);
+    background-attachment:fixed;
+  }
+  a{color:inherit;text-decoration:none}
+  .wrap{max-width:880px;margin:0 auto;padding:28px 20px 64px}
+
+  /* Header */
+  header{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:28px;flex-wrap:wrap}
+  .brand{display:flex;align-items:center;gap:12px}
+  .brand img{height:38px;width:auto;border-radius:9px}
+  .brand .t{font-weight:700;font-size:16px;color:#fff;letter-spacing:.2px}
+  .brand .s{font-size:12px;color:var(--dim)}
+  .back{font-size:13px;color:var(--muted);border:1px solid var(--border);padding:8px 14px;border-radius:10px;transition:.2s}
+  .back:hover{border-color:var(--border-glow);color:#fff}
+
+  /* Banner */
+  .banner{border-radius:16px;padding:24px 26px;margin-bottom:22px;border:1px solid var(--border);
+    display:flex;align-items:center;gap:18px;position:relative;overflow:hidden}
+  .banner .dot{width:14px;height:14px;border-radius:50%;flex-shrink:0;box-shadow:0 0 0 6px rgba(255,255,255,.04)}
+  .banner h1{font-size:21px;font-weight:700;color:#fff;line-height:1.25}
+  .banner p{font-size:13px;color:var(--muted);margin-top:3px}
+  .banner.operational{background:linear-gradient(135deg,rgba(16,185,129,.14),rgba(17,17,40,.6));border-color:rgba(16,185,129,.35)}
+  .banner.operational .dot{background:var(--green);box-shadow:0 0 0 6px rgba(16,185,129,.12)}
+  .banner.degraded{background:linear-gradient(135deg,rgba(245,158,11,.14),rgba(17,17,40,.6));border-color:rgba(245,158,11,.35)}
+  .banner.degraded .dot{background:var(--yellow);box-shadow:0 0 0 6px rgba(245,158,11,.12)}
+  .banner.outage{background:linear-gradient(135deg,rgba(239,68,68,.16),rgba(17,17,40,.6));border-color:rgba(239,68,68,.4)}
+  .banner.outage .dot{background:var(--red);box-shadow:0 0 0 6px rgba(239,68,68,.12)}
+  .banner.unknown{background:var(--card)}
+  .banner.unknown .dot{background:var(--gray)}
+  .pulse{animation:pulse 2s ease-in-out infinite}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.45}}
+
+  /* Cards */
+  .card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:20px 22px;margin-bottom:18px}
+  .card h2{font-size:13px;text-transform:uppercase;letter-spacing:.8px;color:var(--dim);font-weight:600;margin-bottom:16px;display:flex;align-items:center;gap:8px}
+
+  /* Services */
+  .svc{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 0;border-bottom:1px solid rgba(30,30,63,.6)}
+  .svc:last-child{border-bottom:0}
+  .svc .l{display:flex;align-items:center;gap:12px;min-width:0}
+  .svc .name{font-weight:600;color:#fff;font-size:15px}
+  .svc .sub{font-size:12px;color:var(--dim)}
+  .sdot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+  .sdot.up{background:var(--green);box-shadow:0 0 8px rgba(16,185,129,.6)}
+  .sdot.down{background:var(--red);box-shadow:0 0 8px rgba(239,68,68,.6)}
+  .svc .r{text-align:right;flex-shrink:0}
+  .svc .state{font-size:13px;font-weight:600}
+  .svc .state.up{color:var(--green)}
+  .svc .state.down{color:var(--red)}
+  .svc .lat{font-size:11px;color:var(--dim);margin-top:2px}
+
+  /* Uptime */
+  .up-block{padding:14px 0;border-bottom:1px solid rgba(30,30,63,.6)}
+  .up-block:last-child{border-bottom:0}
+  .up-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+  .up-head .nm{font-size:14px;font-weight:600;color:#fff}
+  .up-head .pct{font-size:12px;color:var(--muted);font-weight:600}
+  .bars{display:flex;gap:2px;align-items:flex-end;height:34px}
+  .bar{flex:1 1 0;height:100%;border-radius:2px;min-width:2px;background:var(--gray);transition:.15s;position:relative}
+  .bar.g{background:var(--green)} .bar.y{background:var(--yellow)}
+  .bar.o{background:var(--orange)} .bar.r{background:var(--red)} .bar.n{background:#1b2236}
+  .bar:hover{transform:scaleY(1.12);filter:brightness(1.2)}
+  .bar .tip{display:none;position:absolute;bottom:calc(100% + 8px);left:50%;transform:translateX(-50%);
+    background:#000;border:1px solid var(--border);border-radius:8px;padding:6px 9px;font-size:11px;white-space:nowrap;color:#fff;z-index:5;box-shadow:0 6px 20px rgba(0,0,0,.5)}
+  .bar:hover .tip{display:block}
+  .up-legend{display:flex;justify-content:space-between;font-size:11px;color:var(--dim);margin-top:6px}
+
+  /* Incidents */
+  .inc{border:1px solid var(--border);border-radius:13px;padding:16px 18px;margin-bottom:14px;background:rgba(13,13,26,.5)}
+  .inc:last-child{margin-bottom:0}
+  .inc .top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  .inc .title{font-weight:700;color:#fff;font-size:15px}
+  .inc .badges{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
+  .badge{font-size:11px;padding:3px 9px;border-radius:999px;border:1px solid;font-weight:600;letter-spacing:.2px}
+  .b-investigating{color:#fca5a5;border-color:rgba(239,68,68,.4);background:rgba(239,68,68,.12)}
+  .b-identified{color:#fdba74;border-color:rgba(249,115,22,.4);background:rgba(249,115,22,.12)}
+  .b-monitoring{color:#fcd34d;border-color:rgba(245,158,11,.4);background:rgba(245,158,11,.12)}
+  .b-resolved{color:#6ee7b7;border-color:rgba(16,185,129,.4);background:rgba(16,185,129,.12)}
+  .b-critical{color:#fca5a5;border-color:rgba(239,68,68,.5);background:rgba(239,68,68,.15)}
+  .b-major{color:#fdba74;border-color:rgba(249,115,22,.45);background:rgba(249,115,22,.12)}
+  .b-minor{color:#fcd34d;border-color:rgba(245,158,11,.4);background:rgba(245,158,11,.1)}
+  .b-none{color:#94a3b8;border-color:var(--border);background:rgba(148,163,184,.08)}
+  .b-svc{color:#c4b5fd;border-color:rgba(124,58,237,.4);background:rgba(124,58,237,.12)}
+  .inc .date{font-size:11px;color:var(--dim);white-space:nowrap}
+  .inc .body{font-size:13px;color:var(--muted);margin-top:10px}
+  .timeline{margin-top:14px;border-left:2px solid var(--border);padding-left:16px;display:flex;flex-direction:column;gap:14px}
+  .tl-item{position:relative}
+  .tl-item::before{content:'';position:absolute;left:-23px;top:3px;width:10px;height:10px;border-radius:50%;background:var(--purple);box-shadow:0 0 0 3px var(--card)}
+  .tl-item .tl-st{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:var(--purple-light)}
+  .tl-item .tl-msg{font-size:13px;color:var(--text);margin-top:2px}
+  .tl-item .tl-time{font-size:11px;color:var(--dim);margin-top:2px}
+
+  .empty{text-align:center;padding:26px 10px;color:var(--dim);font-size:14px}
+  .empty .ic{font-size:30px;margin-bottom:8px;opacity:.6}
+
+  footer{text-align:center;margin-top:32px;font-size:12px;color:var(--dim)}
+  footer a{color:var(--purple-light)}
+  .meta{text-align:center;font-size:12px;color:var(--dim);margin-top:6px}
+  .err{background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.35);color:#fca5a5;border-radius:12px;padding:12px 16px;font-size:13px;margin-bottom:18px}
+  .skel{color:var(--dim);font-size:14px;padding:8px 0}
+  @media(max-width:560px){
+    .banner h1{font-size:18px}
+    .svc .name{font-size:14px}
+    .bars{height:28px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <a class="brand" href="https://stilldream.pl">
+      <img src="https://stilldream.pl/logo.png" alt="StillDream" onerror="this.style.display='none'"/>
+      <div>
+        <div class="t">StillDream</div>
+        <div class="s">Status systemów</div>
+      </div>
+    </a>
+    <a class="back" href="https://stilldream.pl">← Powrót do strony</a>
+  </header>
+
+  <div id="errBox"></div>
+
+  <!-- Banner -->
+  <div id="banner" class="banner unknown">
+    <span class="dot pulse"></span>
+    <div>
+      <h1 id="bannerTitle">Sprawdzanie stanu systemów…</h1>
+      <p id="bannerSub">Ładowanie danych na żywo</p>
+    </div>
+  </div>
+
+  <!-- Services -->
+  <div class="card">
+    <h2>Usługi</h2>
+    <div id="services"><div class="skel">Ładowanie usług…</div></div>
+  </div>
+
+  <!-- Uptime -->
+  <div class="card">
+    <h2>Dostępność — ostatnie 90 dni</h2>
+    <div id="uptime"><div class="skel">Ładowanie historii…</div></div>
+  </div>
+
+  <!-- Incidents -->
+  <div class="card">
+    <h2>Incydenty</h2>
+    <div id="incidents"><div class="skel">Ładowanie incydentów…</div></div>
+  </div>
+
+  <div class="meta" id="lastCheck"></div>
+
+  <footer>
+    StillDream Hosting · <a href="https://stilldream.pl">stilldream.pl</a> ·
+    auto-odświeżanie co 45&nbsp;s
+  </footer>
+
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var API = "https://stilldream.pl/api";
+  var REFRESH_MS = 45000;
+
+  // ── Bezpieczny escape (anty-XSS dla treści incydentów) ──
+  function esc(s){
+    if (s === null || s === undefined) return "";
+    return String(s)
+      .replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")
+      .replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+  }
+  function $(id){ return document.getElementById(id); }
+
+  function fetchJSON(path, ms){
+    var ctrl = new AbortController();
+    var to = setTimeout(function(){ ctrl.abort(); }, ms || 9000);
+    return fetch(API + path, { signal: ctrl.signal, headers:{ "Accept":"application/json" } })
+      .then(function(r){ clearTimeout(to); if(!r.ok) throw new Error("HTTP "+r.status); return r.json(); })
+      .catch(function(e){ clearTimeout(to); throw e; });
+  }
+
+  // ── Banner ──
+  var OVERALL = {
+    operational:{cls:"operational", t:"Wszystkie systemy działają", s:"Wszystkie monitorowane usługi są w pełni sprawne."},
+    degraded:   {cls:"degraded",    t:"Częściowa awaria",          s:"Część usług działa z zakłóceniami lub jest niedostępna."},
+    outage:     {cls:"outage",      t:"Poważna awaria",            s:"Wykryto niedostępność kluczowych usług."},
+    unknown:    {cls:"unknown",     t:"Status niedostępny",        s:"Nie udało się pobrać aktualnego stanu."}
+  };
+  function setBanner(overall){
+    var o = OVERALL[overall] || OVERALL.unknown;
+    var b = $("banner");
+    b.className = "banner " + o.cls;
+    $("bannerTitle").textContent = o.t;
+    $("bannerSub").textContent = o.s;
+  }
+
+  // ── Services ──
+  function renderServices(data){
+    var el = $("services");
+    var svcs = (data && data.services) || [];
+    if (!svcs.length){ el.innerHTML = '<div class="empty">Brak danych o usługach.</div>'; return; }
+    el.innerHTML = svcs.map(function(s){
+      var up = !!s.online;
+      var lat = (s.latency != null) ? (s.latency + " ms") : "—";
+      return '<div class="svc">' +
+        '<div class="l"><span class="sdot '+(up?"up":"down")+'"></span>' +
+          '<div><div class="name">'+esc(s.label||s.id)+'</div>' +
+          '<div class="sub">'+esc(s.id)+'</div></div></div>' +
+        '<div class="r"><div class="state '+(up?"up":"down")+'">'+(up?"Sprawny":"Niedostępny")+'</div>' +
+          '<div class="lat">'+(up?lat:(s.code?("kod "+s.code):"brak odpowiedzi"))+'</div></div>' +
+      '</div>';
+    }).join("");
+  }
+
+  // ── Uptime bars (90 dni) ──
+  function pad(n){ return n<10 ? "0"+n : ""+n; }
+  function ymd(d){ return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate()); }
+  function barClass(pct){
+    if (pct === null) return "n";
+    if (pct >= 99.5) return "g";
+    if (pct >= 95)   return "y";
+    if (pct > 0)     return "o";
+    return "r";
+  }
+  function renderUptime(data){
+    var el = $("uptime");
+    var services = (data && data.services) || [];
+    var history  = (data && data.history)  || {};
+    if (!services.length){ el.innerHTML = '<div class="empty">Brak danych o dostępności.</div>'; return; }
+    var days = (data && data.days) || 90;
+
+    // Lista ostatnich N dni (od najstarszego do dziś).
+    var dates = [];
+    var today = new Date(); today.setHours(0,0,0,0);
+    for (var i = days-1; i >= 0; i--){
+      var d = new Date(today); d.setDate(today.getDate()-i); dates.push(ymd(d));
+    }
+
+    el.innerHTML = services.map(function(svc){
+      var map = {};
+      (history[svc.id]||[]).forEach(function(p){ map[p.date] = p; });
+      var measured = 0, sum = 0;
+      var bars = dates.map(function(dt){
+        var p = map[dt];
+        if (p){ measured++; sum += p.uptimePct;
+          return '<div class="bar '+barClass(p.uptimePct)+'"><span class="tip">'+dt+' · '+p.uptimePct+'% ('+p.checks+' checków)</span></div>';
+        }
+        return '<div class="bar n"><span class="tip">'+dt+' · brak danych</span></div>';
+      }).join("");
+      var avg = measured ? (sum/measured) : null;
+      var pctLabel = (avg === null) ? "brak danych" : (Math.round(avg*100)/100)+"% średnio";
+      return '<div class="up-block">' +
+        '<div class="up-head"><span class="nm">'+esc(svc.label||svc.id)+'</span><span class="pct">'+pctLabel+'</span></div>' +
+        '<div class="bars">'+bars+'</div>' +
+        '<div class="up-legend"><span>'+days+' dni temu</span><span>dziś</span></div>' +
+      '</div>';
+    }).join("");
+  }
+
+  // ── Incidents ──
+  var ST_LABEL = { investigating:"Badanie", identified:"Zidentyfikowano", monitoring:"Monitorowanie", resolved:"Rozwiązany" };
+  var IMP_LABEL = { none:"Bez wpływu", minor:"Drobny", major:"Poważny", critical:"Krytyczny" };
+  function fmtDate(s){
+    if(!s) return "";
+    try{ return new Date(s).toLocaleString("pl-PL",{day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit"}); }
+    catch(e){ return esc(s); }
+  }
+  function renderIncidents(data){
+    var el = $("incidents");
+    var list = (data && data.incidents) || [];
+    if (!list.length){
+      el.innerHTML = '<div class="empty"><div class="ic">✓</div>Brak incydentów. Wszystko działa bez zakłóceń.</div>';
+      return;
+    }
+    var active = list.filter(function(i){ return i.status !== "resolved"; });
+    var past   = list.filter(function(i){ return i.status === "resolved"; });
+
+    function incHtml(i){
+      var updates = (i.updates||[]).slice().sort(function(a,b){ return new Date(b.created_at)-new Date(a.created_at); });
+      var tl = updates.map(function(u){
+        return '<div class="tl-item">' +
+          '<div class="tl-st">'+esc(ST_LABEL[u.status]||u.status)+'</div>' +
+          '<div class="tl-msg">'+esc(u.message)+'</div>' +
+          '<div class="tl-time">'+fmtDate(u.created_at)+'</div>' +
+        '</div>';
+      }).join("");
+      return '<div class="inc">' +
+        '<div class="top"><div>' +
+          '<div class="title">'+esc(i.title)+'</div>' +
+          '<div class="badges">' +
+            '<span class="badge b-'+esc(i.status)+'">'+esc(ST_LABEL[i.status]||i.status)+'</span>' +
+            '<span class="badge b-'+esc(i.impact)+'">'+esc(IMP_LABEL[i.impact]||i.impact)+'</span>' +
+            (i.affected_service ? '<span class="badge b-svc">'+esc(i.affected_service)+'</span>' : '') +
+          '</div>' +
+        '</div><div class="date">'+fmtDate(i.created_at)+'</div></div>' +
+        (i.body ? '<div class="body">'+esc(i.body)+'</div>' : '') +
+        (tl ? '<div class="timeline">'+tl+'</div>' : '') +
+      '</div>';
+    }
+
+    var html = "";
+    if (active.length){ html += active.map(incHtml).join(""); }
+    if (past.length){
+      html += '<div style="font-size:12px;color:var(--dim);text-transform:uppercase;letter-spacing:.6px;margin:18px 0 10px;font-weight:600;">Rozwiązane (ostatnie 30 dni)</div>';
+      html += past.map(incHtml).join("");
+    }
+    el.innerHTML = html;
+  }
+
+  // ── Load all ──
+  function load(){
+    var errs = [];
+    var pStatus = fetchJSON("/status").then(function(d){
+      setBanner(d.overall); renderServices(d);
+      $("lastCheck").textContent = "Ostatnie sprawdzenie: " + fmtDate(d.checkedAt);
+      return d;
+    }).catch(function(e){ setBanner("unknown"); renderServices({services:[]}); errs.push("status"); });
+
+    var pUptime = fetchJSON("/status/uptime").then(renderUptime)
+      .catch(function(e){ $("uptime").innerHTML='<div class="empty">Nie udało się załadować historii dostępności.</div>'; errs.push("uptime"); });
+
+    var pInc = fetchJSON("/incidents").then(renderIncidents)
+      .catch(function(e){ $("incidents").innerHTML='<div class="empty">Nie udało się załadować incydentów.</div>'; errs.push("incidents"); });
+
+    Promise.all([pStatus,pUptime,pInc]).then(function(){
+      $("errBox").innerHTML = errs.length
+        ? '<div class="err">Część danych nie została pobrana ('+errs.join(", ")+'). Ponowna próba za chwilę.</div>'
+        : "";
+    });
+  }
+
+  load();
+  setInterval(load, REFRESH_MS);
+  document.addEventListener("visibilitychange", function(){ if(!document.hidden) load(); });
+})();
+</script>
+</body>
+</html>
